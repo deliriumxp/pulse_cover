@@ -19,7 +19,7 @@ import voluptuous as vol
 
 from homeassistant.components.cover import ATTR_POSITION, CoverEntity, CoverEntityFeature
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
@@ -36,6 +36,7 @@ from .const import (
     CONF_STOP_METHOD,
     CONF_TRAVEL_TIME_DOWN,
     CONF_TRAVEL_TIME_UP,
+    CONF_VIRTUAL_POSITION_ADDRESS,
     DIRECTION_CLOSE,
     DIRECTION_OPEN,
     POSITION_UPDATE_INTERVAL,
@@ -108,6 +109,7 @@ class PulseRelayCover(CoverEntity, RestoreEntity):
         self._pulse_time_stop_ms = int(options[CONF_PULSE_TIME_STOP])
         self._failsafe_margin_s = float(options[CONF_FAILSAFE_MARGIN])
         self._stop_method: str = options[CONF_STOP_METHOD]
+        self._virtual_position_ga: str = (options.get(CONF_VIRTUAL_POSITION_ADDRESS) or "").strip()
 
         self._attr_current_cover_position: int | None = None
         self._attr_is_opening = False
@@ -119,6 +121,7 @@ class PulseRelayCover(CoverEntity, RestoreEntity):
         # Set when something (stop_cover / a new command) needs to interrupt the
         # currently running move.
         self._cancel_move = asyncio.Event()
+        self._unsub_knx_event: CALLBACK_TYPE | None = None
 
     @property
     def supported_features(self) -> CoverEntityFeature:
@@ -153,6 +156,85 @@ class PulseRelayCover(CoverEntity, RestoreEntity):
             # goes through this same path, which is intentional — RestoreEntity is what
             # keeps the position estimate across that reload instead of resetting to None.
             self._position_calibrated = False
+
+        if self._virtual_position_ga:
+            try:
+                await self.hass.services.async_call(
+                    "knx",
+                    "event_register",
+                    {"address": [self._virtual_position_ga], "type": "percent"},
+                    blocking=True,
+                )
+            except Exception:  # noqa: BLE001 — best-effort: KNX integration may not be set up
+                _LOGGER.warning(
+                    "%s: could not register knx_event for virtual_position_address %s "
+                    "(is the KNX integration set up?)",
+                    self.entity_id,
+                    self._virtual_position_ga,
+                )
+            else:
+                self._unsub_knx_event = self.hass.bus.async_listen(
+                    "knx_event", self._handle_knx_event
+                )
+
+    async def async_will_remove_from_hass(self) -> None:
+        if self._unsub_knx_event is not None:
+            self._unsub_knx_event()
+            self._unsub_knx_event = None
+        if self._virtual_position_ga:
+            try:
+                await self.hass.services.async_call(
+                    "knx",
+                    "event_register",
+                    {"address": [self._virtual_position_ga], "remove": True},
+                    blocking=True,
+                )
+            except Exception:  # noqa: BLE001 — best-effort cleanup, entity is going away either way
+                pass
+        await super().async_will_remove_from_hass()
+
+    @callback
+    def _handle_knx_event(self, event: Event) -> None:
+        """Pick up a position reported by the other side (e.g. the Control4 driver
+        `knx_pulse_blind` on the same bus) on the shared virtual-position group address.
+        Passive only — never triggers a relay pulse, only updates what we display.
+        """
+        if event.data.get("destination") != self._virtual_position_ga:
+            return
+        value = event.data.get("value")
+        if value is None:
+            return
+        if self._move_task is not None and not self._move_task.done():
+            # Ignore external reports while we're mid-move ourselves — applying one
+            # would corrupt the interpolation reference (start level / start time) our
+            # own move is using, and our move's own result will publish right after.
+            return
+        self._attr_current_cover_position = round(float(value))
+        self._attr_is_opening = False
+        self._attr_is_closing = False
+        self._position_calibrated = False  # externally reported, not our own full-travel run
+        self.async_write_ha_state()
+
+    async def _async_publish_virtual_position(self) -> None:
+        if not self._virtual_position_ga or self._attr_current_cover_position is None:
+            return
+        try:
+            await self.hass.services.async_call(
+                "knx",
+                "send",
+                {
+                    "address": [self._virtual_position_ga],
+                    "payload": self._attr_current_cover_position,
+                    "type": "percent",
+                },
+                blocking=True,
+            )
+        except Exception:  # noqa: BLE001 — best-effort: don't let a KNX hiccup break the move
+            _LOGGER.warning(
+                "%s: could not publish position to virtual_position_address %s",
+                self.entity_id,
+                self._virtual_position_ga,
+            )
 
     # --- commands ------------------------------------------------------------
 
@@ -194,6 +276,7 @@ class PulseRelayCover(CoverEntity, RestoreEntity):
         self._attr_current_cover_position = position
         self._position_calibrated = True
         self.async_write_ha_state()
+        await self._async_publish_virtual_position()
 
     # --- movement core ---------------------------------------------------------
 
@@ -287,6 +370,7 @@ class PulseRelayCover(CoverEntity, RestoreEntity):
             self._attr_is_closing = False
             await self._async_send_stop_pulse()
             self.async_write_ha_state()
+            await self._async_publish_virtual_position()
 
     # --- relays ----------------------------------------------------------------
 

@@ -10,6 +10,12 @@ CONF_PULSE_TIME_MOVE = "pulse_time_move"
 CONF_PULSE_TIME_STOP = "pulse_time_stop"
 CONF_FAILSAFE_MARGIN = "failsafe_margin"
 CONF_STOP_METHOD = "stop_method"
+# Optional: a KNX group address (DPT 5.001, "percent") this cover's position is mirrored to
+# on every settled move, and read from passively to pick up moves made from the other side.
+# Pairs with the Control4 driver `knx_pulse_blind` (mega-manager repo, c4-drivers/knx-forks/)
+# — its "Virtual Position Address" property is meant to be the same group address, so a KNX
+# relay-driven blind controlled from either HA or Control4 shows the same position on both.
+CONF_VIRTUAL_POSITION_ADDRESS = "virtual_position_address"
 
 # ⚠ These stop-method names and their meaning are 1:1 with the "Stop Method" property of
 # the Control4 vendor driver this integration's logic was ported from

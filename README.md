@@ -57,6 +57,7 @@ the entry, which is safe — position survives the reload).
 | Stop pulse duration | 500 ms | How long the stop relay(s) close for. |
 | Stop method | Pulse both relays together | How the motor is told to stop — see below. |
 | Failsafe margin | 3 s | Added on top of the configured travel time on a full open/close, so the motor reliably reaches its physical end stop even if the timing estimate has drifted. Not applied to a partial move to a specific position (that would overshoot the target). |
+| Virtual position address | — (optional) | See [Syncing position with another controller](#syncing-position-with-another-controller). |
 
 Stop method options, matching the reference Control4 driver's "Stop Method" property
 one-to-one, so covers already tuned for a given motor's wiring carry over without
@@ -86,6 +87,30 @@ start pulse is sent.
 0–100) sets the tracked estimate without moving anything — useful when the real position
 is known by eye (e.g. the cover was moved by hand) and the running estimate has drifted.
 
+## Syncing position with another controller
+
+If the same relays are *also* driven independently by another controller on the same KNX
+bus — the motivating case is [`knx_pulse_blind`](https://github.com/deliriumxp/mega-manager/tree/master/c4-drivers/knx-forks/knx_pulse_blind),
+a Control4 driver with the identical pulse/stop-method/failsafe design, so a household can
+run this class of blind from either Control4 or Home Assistant — set **Virtual position
+address** to a spare KNX group address (DPT 5.001 "percent") on both sides. This requires
+the core `knx` integration to already be set up (its `knx.send`/`knx.event_register`
+services are used; if it isn't, sync is skipped and a warning is logged, the cover still
+works normally otherwise):
+
+- On every settled move (natural completion, an interruption, or manual calibration) this
+  cover publishes its position to that address.
+- It also listens passively for position reports arriving on that same address from
+  whoever else is on the bus, and adopts them — **without pulsing any relay** — as long as
+  it isn't mid-move itself (a report arriving while we're already moving is ignored: the
+  move's own result publishes right after anyway, and applying a stray report mid-flight
+  would corrupt the position it's currently interpolating from).
+
+This does not add any coordination for *who is allowed to move the blind* — if both sides
+issue a move at close to the same time they'll both pulse the same relays independently, as
+they would with no sync configured at all. It only keeps the two displayed positions from
+drifting apart once whichever side actually moved the blind is done.
+
 ## Why `assumed_state`
 
 Real position is never confirmed by the device. Home Assistant's frontend decides whether
@@ -100,7 +125,7 @@ not what's displayed.
 
 ## Testing
 
-Two test files, both against the real thing rather than hand-rolled stubs:
+Three test files, all against the real thing rather than hand-rolled stubs:
 
 - `tests/test_cover.py` — entity logic (pulses, timing, stop methods, `assumed_state`)
   against the real `homeassistant` package; only `hass.services`/`async_create_task` are
@@ -109,8 +134,13 @@ Two test files, both against the real thing rather than hand-rolled stubs:
   `hass` test instance (`pytest-homeassistant-custom-component`), confirming the entry is
   created with the right options, the cover entity comes up with `assumed_state` set, and
   editing settings via Configure reloads the entry with the new values in effect.
+- `tests/test_virtual_position.py` — the position-sync feature against a real running
+  `hass`, with fake `knx.send`/`knx.event_register` services standing in for the real KNX
+  integration: registers/unregisters the event on setup/removal, publishes after a settled
+  move, adopts an externally-reported position while idle, and ignores both an unrelated
+  address and a report arriving mid-move.
 
-Run both together: `pip install pytest pytest-homeassistant-custom-component && pytest
+Run all three together: `pip install pytest pytest-homeassistant-custom-component && pytest
 tests/` (needs `asyncio_mode = auto`, already set in this repo's `pytest.ini`). See each
 file's header for details.
 

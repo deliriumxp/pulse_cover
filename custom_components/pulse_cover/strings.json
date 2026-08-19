@@ -13,7 +13,8 @@
           "pulse_time_move": "Start pulse duration",
           "pulse_time_stop": "Stop pulse duration",
           "stop_method": "Stop method",
-          "failsafe_margin": "Failsafe margin"
+          "failsafe_margin": "Failsafe margin",
+          "virtual_position_address": "Virtual position address (optional)"
         },
         "data_description": {
           "name": "Shown as the cover's name in Home Assistant.",
@@ -23,7 +24,8 @@
           "travel_time_down": "How long a full close takes, end to end — often different from opening.",
           "pulse_time_move": "How long the relay closes for to trigger movement. Too short and the motor's own debounce may not register it.",
           "pulse_time_stop": "How long the stop relay(s) close for.",
-          "failsafe_margin": "Extra time added on top of the full travel time on a complete open/close, so the motor reliably reaches its physical end stop even if the timing estimate has drifted. Not applied to a partial move to a specific position."
+          "failsafe_margin": "Extra time added on top of the full travel time on a complete open/close, so the motor reliably reaches its physical end stop even if the timing estimate has drifted. Not applied to a partial move to a specific position.",
+          "virtual_position_address": "A KNX group address (DPT 5.001) this cover's position is published to on every settled move, and read from passively to pick up moves made from elsewhere on the bus — e.g. a Control4 driver (knx_pulse_blind) controlling the same relays independently. Leave empty to disable."
         }
       }
     },
@@ -43,7 +45,8 @@
           "pulse_time_move": "Start pulse duration",
           "pulse_time_stop": "Stop pulse duration",
           "stop_method": "Stop method",
-          "failsafe_margin": "Failsafe margin"
+          "failsafe_margin": "Failsafe margin",
+          "virtual_position_address": "Virtual position address (optional)"
         },
         "data_description": {
           "open_switch_entity_id": "The switch entity wired to the relay that starts opening/upward movement.",
@@ -52,7 +55,8 @@
           "travel_time_down": "How long a full close takes, end to end — often different from opening.",
           "pulse_time_move": "How long the relay closes for to trigger movement. Too short and the motor's own debounce may not register it.",
           "pulse_time_stop": "How long the stop relay(s) close for.",
-          "failsafe_margin": "Extra time added on top of the full travel time on a complete open/close, so the motor reliably reaches its physical end stop even if the timing estimate has drifted. Not applied to a partial move to a specific position."
+          "failsafe_margin": "Extra time added on top of the full travel time on a complete open/close, so the motor reliably reaches its physical end stop even if the timing estimate has drifted. Not applied to a partial move to a specific position.",
+          "virtual_position_address": "A KNX group address (DPT 5.001) this cover's position is published to on every settled move, and read from passively to pick up moves made from elsewhere on the bus — e.g. a Control4 driver (knx_pulse_blind) controlling the same relays independently. Leave empty to disable."
         }
       }
     }

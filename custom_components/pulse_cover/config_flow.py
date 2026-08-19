@@ -33,6 +33,7 @@ from .const import (
     CONF_STOP_METHOD,
     CONF_TRAVEL_TIME_DOWN,
     CONF_TRAVEL_TIME_UP,
+    CONF_VIRTUAL_POSITION_ADDRESS,
     DEFAULT_FAILSAFE_MARGIN,
     DEFAULT_PULSE_TIME_MOVE,
     DEFAULT_PULSE_TIME_STOP,
@@ -107,6 +108,7 @@ OPTIONS_SCHEMA = vol.Schema(
                 unit_of_measurement="s",
             )
         ),
+        vol.Optional(CONF_VIRTUAL_POSITION_ADDRESS): selector.TextSelector(),
     }
 )
 
