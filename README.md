@@ -145,10 +145,20 @@ Three test files, all against the real thing rather than hand-rolled stubs:
   integration: registers/unregisters the event on setup/removal, publishes after a settled
   move, adopts an externally-reported position while idle, and ignores both an unrelated
   address and a report arriving mid-move.
+- `tests/test_translations.py` — every `translations/*.json` file has exactly the same key
+  structure as `strings.json` (the English source); a drift here doesn't fail loudly in HA,
+  a missing key just silently shows the raw key name instead of falling back cleanly. Pure
+  stdlib, no `homeassistant` package needed — `python3 tests/test_translations.py`.
 
-Run all three together: `pip install pytest pytest-homeassistant-custom-component && pytest
+Run all four together: `pip install pytest pytest-homeassistant-custom-component && pytest
 tests/` (needs `asyncio_mode = auto`, already set in this repo's `pytest.ini`). See each
 file's header for details.
+
+## Localization
+
+English and Russian (`translations/en.json`, `translations/ru.json`) — Home Assistant picks
+whichever matches the user's own language setting automatically, per user, no configuration
+needed here.
 
 ## License
 
