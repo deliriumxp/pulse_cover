@@ -37,9 +37,12 @@ chain for objects Home Assistant can talk to directly.
 3. Install **Pulse Relay Cover**, restart Home Assistant.
 4. Expose your two relay outputs as ordinary `switch.*` entities (however you already do
    that — KNX, Zigbee, whatever the relays are on).
-5. Settings → Devices & services → **Add Integration** → search **Pulse Relay Cover**,
-   fill in the form. Each cover is its own config entry — add the integration again for
-   each additional blind.
+5. Settings → Devices & services → **Helpers** tab → **+ Create Helper** → search
+   **Pulse Relay Cover**, fill in the form. (This is a "helper" for Home Assistant's
+   purposes — a config-flow entity with no external device/hub, the same category as
+   the built-in Threshold/Min-Max helpers — so it lives under Helpers rather than the
+   plain "Add Integration" list; typing its name into that dialog's search box finds it
+   there too.) Each cover is its own config entry — repeat for each additional blind.
 
 ## Configuration
 
@@ -132,8 +135,11 @@ Three test files, all against the real thing rather than hand-rolled stubs:
   mocked. Lightweight (`pip install homeassistant` into a throwaway venv).
 - `tests/test_config_flow.py` — the actual config + options flow against a real running
   `hass` test instance (`pytest-homeassistant-custom-component`), confirming the entry is
-  created with the right options, the cover entity comes up with `assumed_state` set, and
-  editing settings via Configure reloads the entry with the new values in effect.
+  created with the right options, the cover entity comes up with `assumed_state` set,
+  editing settings via Configure reloads the entry with the new values in effect, and —
+  the hard-won one — that `manifest.json`'s `integration_type` actually makes the
+  integration show up in the Add Integration/Helpers picker at all (`loader.
+  async_get_integration_descriptions`), not just that its config flow works in isolation.
 - `tests/test_virtual_position.py` — the position-sync feature against a real running
   `hass`, with fake `knx.send`/`knx.event_register` services standing in for the real KNX
   integration: registers/unregisters the event on setup/removal, publishes after a settled

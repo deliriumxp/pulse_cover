@@ -18,6 +18,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from homeassistant import loader
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.pulse_cover.const import DOMAIN
@@ -28,6 +29,25 @@ pytest_plugins = "pytest_homeassistant_custom_component"
 async def _setup_switches(hass):
     hass.states.async_set("switch.up", "off")
     hass.states.async_set("switch.down", "off")
+
+
+async def test_appears_in_add_integration_picker(hass, enable_custom_integrations):
+    # ⚠ Regression guard: `manifest.json`'s `integration_type` was briefly "entity",
+    # reasoned as "no hub, just an entity platform" — but that value (and "system") is
+    # SKIPPED ENTIRELY by `loader.async_get_integration_descriptions` (see its source:
+    # `if integration.integration_type in ("entity", "system"): continue`), so the
+    # integration never appeared in either the "Add Integration" list or the Helpers
+    # list, despite installing cleanly via HACS and the config flow itself working fine
+    # (config_flow.async_init worked in isolation, which is what made this confusing to
+    # diagnose from a bug report alone). "helper" is the correct value here — same
+    # category as `threshold`/`min_max` in HA core, which this integration's config flow
+    # is itself modeled on: a config-flow-only entity with no external hub/device.
+    descriptions = await loader.async_get_integration_descriptions(hass)
+    custom = descriptions["custom"]
+    assert DOMAIN in custom["integration"] or DOMAIN in custom["helper"], (
+        f"{DOMAIN} is invisible to the Add Integration / Helpers picker — "
+        f"got integration={list(custom['integration'])}, helper={list(custom['helper'])}"
+    )
 
 
 async def test_user_flow_creates_entry_and_entity(hass, enable_custom_integrations):
