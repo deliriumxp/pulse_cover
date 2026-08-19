@@ -2,7 +2,6 @@
 
 DOMAIN = "pulse_cover"
 
-CONF_COVERS = "covers"
 CONF_OPEN_SWITCH = "open_switch_entity_id"
 CONF_CLOSE_SWITCH = "close_switch_entity_id"
 CONF_TRAVEL_TIME_UP = "travel_time_up"

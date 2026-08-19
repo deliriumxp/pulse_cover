@@ -37,36 +37,28 @@ chain for objects Home Assistant can talk to directly.
 3. Install **Pulse Relay Cover**, restart Home Assistant.
 4. Expose your two relay outputs as ordinary `switch.*` entities (however you already do
    that — KNX, Zigbee, whatever the relays are on).
-5. Configure covers in YAML (this integration has no config flow — see below).
+5. Settings → Devices & services → **Add Integration** → search **Pulse Relay Cover**,
+   fill in the form. Each cover is its own config entry — add the integration again for
+   each additional blind.
 
 ## Configuration
 
-```yaml
-cover:
-  - platform: pulse_cover
-    covers:
-      living_room_blind:
-        name: "Living room blind"
-        open_switch_entity_id: switch.blind_lr_up
-        close_switch_entity_id: switch.blind_lr_down
-        travel_time_up: 24          # seconds, full travel (up can differ from down)
-        travel_time_down: 22
-        pulse_time_move: 500        # ms, duration of the start-of-movement pulse
-        pulse_time_stop: 500        # ms, duration of the stop pulse
-        stop_method: pulse_both     # see below
-        failsafe_margin: 3          # seconds, added on top of a full open/close
-```
+Configured entirely through the UI, one entry per cover (no YAML). The initial form asks
+for everything below in one screen; all of it can be changed later from the entry's
+**Configure** button without deleting and re-adding the cover (editing settings reloads
+the entry, which is safe — position survives the reload).
 
-| Key | Default | Meaning |
+| Field | Default | Meaning |
 |---|---|---|
-| `open_switch_entity_id` / `close_switch_entity_id` | — (required) | The two relay `switch.*` entities. |
-| `travel_time_up` / `travel_time_down` | — (required) | Full-travel time in each direction, seconds. |
-| `pulse_time_move` | `500` | Milliseconds the relay closes for to trigger movement. |
-| `pulse_time_stop` | `500` | Milliseconds the relay(s) close for on stop. |
-| `stop_method` | `pulse_both` | How the motor is told to stop — see below. |
-| `failsafe_margin` | `3` | Seconds added on top of the configured travel time on a full `open_cover`/`close_cover`, so the motor reliably reaches its physical end stop even if the timing estimate has drifted. Not applied to a partial `set_cover_position` (that would overshoot the target). |
+| Name | — (required) | The cover's name in Home Assistant. |
+| Open (up) relay / Close (down) relay | — (required) | The two relay `switch.*` entities. |
+| Full travel time, opening / closing | — (required) | Full-travel time in each direction, seconds — these are often different. |
+| Start pulse duration | 500 ms | How long the relay closes for to trigger movement. |
+| Stop pulse duration | 500 ms | How long the stop relay(s) close for. |
+| Stop method | Pulse both relays together | How the motor is told to stop — see below. |
+| Failsafe margin | 3 s | Added on top of the configured travel time on a full open/close, so the motor reliably reaches its physical end stop even if the timing estimate has drifted. Not applied to a partial move to a specific position (that would overshoot the target). |
 
-`stop_method` values, matching the reference Control4 driver's "Stop Method" property
+Stop method options, matching the reference Control4 driver's "Stop Method" property
 one-to-one, so covers already tuned for a given motor's wiring carry over without
 re-deriving them:
 
@@ -108,9 +100,19 @@ not what's displayed.
 
 ## Testing
 
-`tests/test_cover.py` runs the entity logic against the real `homeassistant` package
-(only `hass.services`/`async_create_task` are mocked) — not a hand-rolled stub. See the
-file header for how to run it.
+Two test files, both against the real thing rather than hand-rolled stubs:
+
+- `tests/test_cover.py` — entity logic (pulses, timing, stop methods, `assumed_state`)
+  against the real `homeassistant` package; only `hass.services`/`async_create_task` are
+  mocked. Lightweight (`pip install homeassistant` into a throwaway venv).
+- `tests/test_config_flow.py` — the actual config + options flow against a real running
+  `hass` test instance (`pytest-homeassistant-custom-component`), confirming the entry is
+  created with the right options, the cover entity comes up with `assumed_state` set, and
+  editing settings via Configure reloads the entry with the new values in effect.
+
+Run both together: `pip install pytest pytest-homeassistant-custom-component && pytest
+tests/` (needs `asyncio_mode = auto`, already set in this repo's `pytest.ini`). See each
+file's header for details.
 
 ## License
 

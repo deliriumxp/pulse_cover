@@ -17,24 +17,18 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.components.cover import (
-    ATTR_POSITION,
-    PLATFORM_SCHEMA,
-    CoverEntity,
-    CoverEntityFeature,
-)
+from homeassistant.components.cover import ATTR_POSITION, CoverEntity, CoverEntityFeature
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv, entity_platform
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers import entity_platform
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
-from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
 from homeassistant.util import dt as dt_util
 
 from .const import (
     ATTR_LAST_DIRECTION,
     ATTR_POSITION_CALIBRATED,
     CONF_CLOSE_SWITCH,
-    CONF_COVERS,
     CONF_FAILSAFE_MARGIN,
     CONF_OPEN_SWITCH,
     CONF_PULSE_TIME_MOVE,
@@ -42,10 +36,6 @@ from .const import (
     CONF_STOP_METHOD,
     CONF_TRAVEL_TIME_DOWN,
     CONF_TRAVEL_TIME_UP,
-    DEFAULT_FAILSAFE_MARGIN,
-    DEFAULT_PULSE_TIME_MOVE,
-    DEFAULT_PULSE_TIME_STOP,
-    DEFAULT_STOP_METHOD,
     DIRECTION_CLOSE,
     DIRECTION_OPEN,
     POSITION_UPDATE_INTERVAL,
@@ -56,42 +46,18 @@ from .const import (
     STOP_METHOD_NONE,
     STOP_METHOD_OPPOSITE,
     STOP_METHOD_UP,
-    STOP_METHODS,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
-DEVICE_SCHEMA = vol.Schema(
-    {
-        vol.Required(CONF_OPEN_SWITCH): cv.entity_id,
-        vol.Required(CONF_CLOSE_SWITCH): cv.entity_id,
-        vol.Required(CONF_TRAVEL_TIME_UP): vol.Coerce(float),
-        vol.Required(CONF_TRAVEL_TIME_DOWN): vol.Coerce(float),
-        vol.Optional("name"): cv.string,
-        vol.Optional(CONF_PULSE_TIME_MOVE, default=DEFAULT_PULSE_TIME_MOVE): vol.Coerce(int),
-        vol.Optional(CONF_PULSE_TIME_STOP, default=DEFAULT_PULSE_TIME_STOP): vol.Coerce(int),
-        vol.Optional(CONF_FAILSAFE_MARGIN, default=DEFAULT_FAILSAFE_MARGIN): vol.Coerce(float),
-        vol.Optional(CONF_STOP_METHOD, default=DEFAULT_STOP_METHOD): vol.In(STOP_METHODS),
-    }
-)
 
-PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend(
-    {vol.Required(CONF_COVERS): {cv.string: DEVICE_SCHEMA}}
-)
-
-
-async def async_setup_platform(
+async def async_setup_entry(
     hass: HomeAssistant,
-    config: ConfigType,
-    async_add_entities: AddEntitiesCallback,
-    discovery_info: DiscoveryInfoType | None = None,
+    config_entry: ConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up covers declared in YAML under `cover: - platform: pulse_cover`."""
-    entities = [
-        PulseRelayCover(object_id, device_config)
-        for object_id, device_config in config[CONF_COVERS].items()
-    ]
-    async_add_entities(entities)
+    """Set up a cover from a config entry (see config_flow.py)."""
+    async_add_entities([PulseRelayCover(config_entry)])
 
     platform = entity_platform.async_get_current_platform()
     platform.async_register_entity_service(
@@ -125,20 +91,23 @@ class PulseRelayCover(CoverEntity, RestoreEntity):
     _attr_assumed_state = True
     _attr_should_poll = False
 
-    def __init__(self, object_id: str, config: dict[str, Any]) -> None:
-        self._object_id = object_id
-        self._attr_unique_id = f"pulse_cover_{object_id}"
-        self._attr_name = config.get("name", object_id)
-        self._open_switch: str = config[CONF_OPEN_SWITCH]
-        self._close_switch: str = config[CONF_CLOSE_SWITCH]
+    def __init__(self, config_entry: ConfigEntry) -> None:
+        options = config_entry.options
+        self._attr_unique_id = config_entry.entry_id
+        # No device is registered for this entity (it's driven by two independent
+        # switch entities with no single natural "owning device"), so the name is
+        # set directly from the entry title rather than via has_entity_name/device.
+        self._attr_name = config_entry.title
+        self._open_switch: str = options[CONF_OPEN_SWITCH]
+        self._close_switch: str = options[CONF_CLOSE_SWITCH]
         self._travel_time = {
-            DIRECTION_OPEN: float(config[CONF_TRAVEL_TIME_UP]),
-            DIRECTION_CLOSE: float(config[CONF_TRAVEL_TIME_DOWN]),
+            DIRECTION_OPEN: float(options[CONF_TRAVEL_TIME_UP]),
+            DIRECTION_CLOSE: float(options[CONF_TRAVEL_TIME_DOWN]),
         }
-        self._pulse_time_move_ms = int(config[CONF_PULSE_TIME_MOVE])
-        self._pulse_time_stop_ms = int(config[CONF_PULSE_TIME_STOP])
-        self._failsafe_margin_s = float(config[CONF_FAILSAFE_MARGIN])
-        self._stop_method: str = config[CONF_STOP_METHOD]
+        self._pulse_time_move_ms = int(options[CONF_PULSE_TIME_MOVE])
+        self._pulse_time_stop_ms = int(options[CONF_PULSE_TIME_STOP])
+        self._failsafe_margin_s = float(options[CONF_FAILSAFE_MARGIN])
+        self._stop_method: str = options[CONF_STOP_METHOD]
 
         self._attr_current_cover_position: int | None = None
         self._attr_is_opening = False
@@ -178,9 +147,11 @@ class PulseRelayCover(CoverEntity, RestoreEntity):
         last_state = await self.async_get_last_state()
         if last_state is not None and last_state.attributes.get("current_position") is not None:
             self._attr_current_cover_position = last_state.attributes["current_position"]
-            # ⚠ "Calibrated" can't be trusted across a HA restart — the move could
-            # have been cut off exactly at restart time. It clears on the next
-            # completed full-travel move.
+            # ⚠ "Calibrated" can't be trusted across a restart/reload — the move could
+            # have been cut off exactly at that moment. It clears on the next
+            # completed full-travel move. A Configure-triggered reload (editing options)
+            # goes through this same path, which is intentional — RestoreEntity is what
+            # keeps the position estimate across that reload instead of resetting to None.
             self._position_calibrated = False
 
     # --- commands ------------------------------------------------------------

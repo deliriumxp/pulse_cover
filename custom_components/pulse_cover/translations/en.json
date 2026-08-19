@@ -1,0 +1,84 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a Pulse Relay Cover",
+        "description": "Configure a shade/blind driven by two momentary dry-contact relays (no real position feedback).",
+        "data": {
+          "name": "Name",
+          "open_switch_entity_id": "Open (up) relay",
+          "close_switch_entity_id": "Close (down) relay",
+          "travel_time_up": "Full travel time, opening",
+          "travel_time_down": "Full travel time, closing",
+          "pulse_time_move": "Start pulse duration",
+          "pulse_time_stop": "Stop pulse duration",
+          "stop_method": "Stop method",
+          "failsafe_margin": "Failsafe margin"
+        },
+        "data_description": {
+          "name": "Shown as the cover's name in Home Assistant.",
+          "open_switch_entity_id": "The switch entity wired to the relay that starts opening/upward movement.",
+          "close_switch_entity_id": "The switch entity wired to the relay that starts closing/downward movement.",
+          "travel_time_up": "How long a full open takes, end to end.",
+          "travel_time_down": "How long a full close takes, end to end — often different from opening.",
+          "pulse_time_move": "How long the relay closes for to trigger movement. Too short and the motor's own debounce may not register it.",
+          "pulse_time_stop": "How long the stop relay(s) close for.",
+          "failsafe_margin": "Extra time added on top of the full travel time on a complete open/close, so the motor reliably reaches its physical end stop even if the timing estimate has drifted. Not applied to a partial move to a specific position."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This cover is already configured"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configure",
+        "data": {
+          "open_switch_entity_id": "Open (up) relay",
+          "close_switch_entity_id": "Close (down) relay",
+          "travel_time_up": "Full travel time, opening",
+          "travel_time_down": "Full travel time, closing",
+          "pulse_time_move": "Start pulse duration",
+          "pulse_time_stop": "Stop pulse duration",
+          "stop_method": "Stop method",
+          "failsafe_margin": "Failsafe margin"
+        },
+        "data_description": {
+          "open_switch_entity_id": "The switch entity wired to the relay that starts opening/upward movement.",
+          "close_switch_entity_id": "The switch entity wired to the relay that starts closing/downward movement.",
+          "travel_time_up": "How long a full open takes, end to end.",
+          "travel_time_down": "How long a full close takes, end to end — often different from opening.",
+          "pulse_time_move": "How long the relay closes for to trigger movement. Too short and the motor's own debounce may not register it.",
+          "pulse_time_stop": "How long the stop relay(s) close for.",
+          "failsafe_margin": "Extra time added on top of the full travel time on a complete open/close, so the motor reliably reaches its physical end stop even if the timing estimate has drifted. Not applied to a partial move to a specific position."
+        }
+      }
+    }
+  },
+  "selector": {
+    "stop_method": {
+      "options": {
+        "pulse_both": "Pulse both relays together",
+        "pulse_last": "Pulse the relay for the direction just travelled",
+        "pulse_opposite": "Pulse the relay for the opposite direction",
+        "pulse_up": "Always pulse the open (up) relay",
+        "pulse_down": "Always pulse the close (down) relay",
+        "none": "Send nothing (motor stops on its own end limit)"
+      }
+    }
+  },
+  "services": {
+    "calibrate_position": {
+      "name": "Calibrate position",
+      "description": "Manually set the cover's tracked position estimate without moving it — for when the real position is known by eye and the running estimate has drifted.",
+      "fields": {
+        "position": {
+          "name": "Position",
+          "description": "0 is fully closed, 100 is fully open."
+        }
+      }
+    }
+  }
+}

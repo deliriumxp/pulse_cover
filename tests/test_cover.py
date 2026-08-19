@@ -1,6 +1,8 @@
 """Checks `cover.py` against the real `homeassistant` package (not a stub): genuine
-`CoverEntity`/`CoverEntityFeature`/`PLATFORM_SCHEMA`/`entity_platform`, only `hass` is
-mocked (`services.async_call` records calls, `async_create_task` just schedules the coroutine).
+`CoverEntity`/`CoverEntityFeature`/`entity_platform`, only `hass` is mocked
+(`services.async_call` records calls, `async_create_task` just schedules the coroutine).
+The entity is built from a minimal fake `ConfigEntry` (see `FakeConfigEntry` below) rather
+than exercising the real config/options flow — `test_config_flow.py` covers that.
 Timings in these tests are compressed to a fraction of a second — real-time `asyncio.sleep`,
 not a virtual clock.
 
@@ -16,7 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from custom_components.pulse_cover.cover import DEVICE_SCHEMA, PulseRelayCover  # noqa: E402
+from custom_components.pulse_cover.cover import PulseRelayCover  # noqa: E402
 from custom_components.pulse_cover.const import (  # noqa: E402
     CONF_CLOSE_SWITCH,
     CONF_FAILSAFE_MARGIN,
@@ -46,8 +48,19 @@ class FakeHass:
         return asyncio.ensure_future(coro)
 
 
+class FakeConfigEntry:
+    """Just enough of `ConfigEntry` for `PulseRelayCover.__init__` — it only reads
+    `.entry_id`, `.title`, `.options`, so a real ConfigEntry (which needs a lot of
+    unrelated setup) would be overkill here."""
+
+    def __init__(self, options: dict, title: str = "Test Cover", entry_id: str = "test"):
+        self.entry_id = entry_id
+        self.title = title
+        self.options = options
+
+
 def make_cover(**overrides) -> PulseRelayCover:
-    raw = {
+    options = {
         CONF_OPEN_SWITCH: "switch.up",
         CONF_CLOSE_SWITCH: "switch.down",
         CONF_TRAVEL_TIME_UP: 0.6,
@@ -58,7 +71,7 @@ def make_cover(**overrides) -> PulseRelayCover:
         CONF_STOP_METHOD: STOP_METHOD_BOTH,
         **overrides,
     }
-    cover = PulseRelayCover("test", DEVICE_SCHEMA(raw))
+    cover = PulseRelayCover(FakeConfigEntry(options))
     cover.hass = FakeHass()
     cover.async_write_ha_state = lambda: None  # no real entity registry
     return cover
