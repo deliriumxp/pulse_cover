@@ -1,0 +1,21 @@
+calibrate_position:
+  name: Calibrate position
+  description: >-
+    Manually set the cover's tracked position estimate without moving it — for when
+    the real position is known by eye (e.g. the cover was moved by hand) and the
+    running estimate has drifted from reality. Has no effect while the cover is moving.
+  target:
+    entity:
+      domain: cover
+      integration: pulse_cover
+  fields:
+    position:
+      name: Position
+      description: 0 is fully closed, 100 is fully open.
+      required: true
+      example: 100
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"
